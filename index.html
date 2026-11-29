@@ -1,11 +1,822 @@
-with open("index1129_updated.html", "r", encoding="utf-8") as f:
-    html = f.read()
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#FDF3F4" />
+  <title>弓道 矢どころ・的中管理</title>
+  <style>
+    :root {
+      --bg-washi: #FDF3F4;
+      --ink-brown: #4A3E36;
+      --ink-sub: #8E8077;
+      --accent-brown: #7C5A43;
+      --hit-red: #C84B4B;
+      --miss-gray: #6B7280;
+      --cal-light-pink: #E2A9B3;
+      --cal-dark-pink: #C96A7B;
+      --grid-line: rgba(160, 145, 134, 0.24);
+      --border-soft: rgba(124, 90, 67, 0.16);
+      --header-glass: rgba(253, 243, 244, 0.82);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
 
-# 1. Add CSS for marker size slider card in analytics view
-old_backup_css = """    /* バックアップ・引継ぎカード */
-    .backup-desc {"""
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
 
-new_setting_and_backup_css = """    /* 矢どころの丸サイズ設定スライダー */
+    input, select, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-washi);
+      color: var(--ink-brown);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    }
+
+    /* 背景アートコンテナ（薄桜・金 和柄丸紋） */
+    .bg-art-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .bg-art-layer svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .app-container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .view {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    /* ================= 矢どころビュー ================= */
+    .yado-header {
+      padding: calc(var(--safe-top) + 8px) 12px 6px;
+      background: linear-gradient(180deg, var(--header-glass) 78%, rgba(253, 243, 244, 0));
+      z-index: 10;
+    }
+
+    .date-summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px 6px;
+    }
+
+    .current-date-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-brown);
+      letter-spacing: 0.03em;
+    }
+
+    .daily-stat-pill {
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+      color: var(--ink-brown);
+    }
+
+    .daily-stat-pill span.rate {
+      color: var(--hit-red);
+      margin-left: 4px;
+    }
+
+    /* 横スクロール週間カレンダー */
+    .week-strip-wrapper {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      gap: 4px;
+      padding: 2px 0;
+    }
+    .week-strip-wrapper::-webkit-scrollbar {
+      display: none;
+    }
+
+    .week-page {
+      flex: 0 0 100%;
+      scroll-snap-align: start;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .week-day-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 2px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    .week-day-cell:active {
+      transform: scale(0.94);
+    }
+
+    .week-day-dow {
+      font-size: 10px;
+      color: var(--ink-sub);
+      margin-bottom: 3px;
+    }
+    .week-day-dow.sun { color: #C85A5A; }
+    .week-day-dow.sat { color: #5A7BA6; }
+
+    .week-day-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.82);
+      color: var(--ink-brown);
+      border: 1.5px solid transparent;
+    }
+
+    .week-day-cell.has-record .week-day-badge {
+      background: var(--accent-brown);
+      color: #FFF;
+    }
+
+    .week-day-cell.selected .week-day-badge {
+      border-color: var(--hit-red);
+      box-shadow: 0 2px 8px rgba(200, 75, 75, 0.25);
+    }
+
+    .week-day-cell.selected:not(.has-record) .week-day-badge {
+      background: #FFF;
+    }
+
+    .mini-mato-dot {
+      width: 12px;
+      height: 12px;
+      margin-top: 1px;
+    }
+
+    /* 的キャンバスエリア */
+    .canvas-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #yadoCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+
+
+    /* 十字線確定フローティングボタン */
+    .crosshair-confirm-bar {
+      position: absolute;
+      transform: translate(-50%, -135%);
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 5px 8px;
+      border-radius: 999px;
+      box-shadow: 0 4px 16px rgba(45, 30, 20, 0.2);
+      border: 1px solid var(--border-soft);
+      z-index: 25;
+      white-space: nowrap;
+    }
+
+    .crosshair-confirm-bar.visible {
+      display: flex;
+    }
+
+    .confirm-record-btn {
+      border: none;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #FFF;
+      cursor: pointer;
+    }
+
+    .confirm-record-btn.hit {
+      background: var(--hit-red);
+    }
+
+    .confirm-record-btn.miss {
+      background: var(--miss-gray);
+    }
+
+    .confirm-cancel-btn {
+      border: none;
+      background: #EEE7DE;
+      color: var(--ink-brown);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 右下「失」半透明ボックス（縦並び・コンパクト幅） */
+    .shitsu-box {
+      position: absolute;
+      right: 10px;
+      bottom: calc(var(--safe-bottom) + 78px);
+      width: 44px;
+      max-height: 240px;
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(124, 90, 67, 0.2);
+      border-radius: 12px;
+      padding: 6px 3px;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+    }
+
+    .shitsu-box-header {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(124, 90, 67, 0.14);
+    }
+
+    .shitsu-box-title {
+      font-size: 8.5px;
+      font-weight: 700;
+      color: var(--ink-brown);
+      line-height: 1.1;
+      text-align: center;
+    }
+
+    .shitsu-add-btn {
+      width: 100%;
+      border: none;
+      background: var(--miss-gray);
+      color: #FFF;
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 0;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .shitsu-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      overflow-y: auto;
+      max-height: 170px;
+      padding: 2px 0;
+    }
+
+    .shitsu-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      cursor: pointer;
+    }
+
+    .shitsu-circle {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--miss-gray);
+      color: #FFF;
+      font-size: 9px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #FFF;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      flex-shrink: 0;
+    }
+
+    .shitsu-reason {
+      font-size: 9px;
+      color: var(--ink-brown);
+      margin-top: 2px;
+      text-align: center;
+      line-height: 1.15;
+      word-break: break-all;
+    }
+
+    .shitsu-empty {
+      font-size: 10px;
+      color: var(--ink-sub);
+      padding: 2px 0;
+    }
+
+    /* ================= カレンダービュー ================= */
+    .cal-scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: calc(var(--safe-top) + 12px) 14px calc(var(--safe-bottom) + 92px);
+    }
+
+    .month-block {
+      margin-bottom: 22px;
+    }
+
+    .month-header-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin: 4px 4px 8px;
+    }
+
+    .month-title {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--ink-brown);
+      letter-spacing: 0.01em;
+    }
+
+    .month-goal-chip {
+      border: none;
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--cal-dark-pink);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+
+    .dow-header-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink-sub);
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--grid-line);
+    }
+
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+    }
+
+    .cal-day-cell {
+      min-height: 76px;
+      padding: 3px 2px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      border-right: 1px solid var(--grid-line);
+      border-bottom: 1px solid var(--grid-line);
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cal-day-cell:nth-child(7n) {
+      border-right: none;
+    }
+
+    .cal-day-cell.other-month {
+      opacity: 0.26;
+    }
+
+    .cal-day-tile {
+      width: 100%;
+      flex: 1;
+      border-radius: 6px;
+      padding: 3px 3px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      transition: background-color 0.15s ease;
+    }
+
+    .cal-day-cell.light-pink .cal-day-tile {
+      background: var(--cal-light-pink);
+      color: #FFF;
+    }
+
+    .cal-day-cell.dark-pink .cal-day-tile {
+      background: var(--cal-dark-pink);
+      color: #FFF;
+    }
+
+    .cal-day-top-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      margin-bottom: 2px;
+    }
+
+    .cal-day-num {
+      font-size: 10.5px;
+      font-weight: 700;
+      line-height: 1;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 3px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-brown);
+    }
+
+    .cal-day-cell.light-pink .cal-day-num,
+    .cal-day-cell.dark-pink .cal-day-num {
+      color: #FFF;
+    }
+
+    .cal-day-cell.selected-cal-day .cal-day-num {
+      background: var(--ink-brown);
+      color: #FFF;
+      font-size: 11px;
+      font-weight: 800;
+      box-shadow: 0 2px 5px rgba(74, 62, 54, 0.3);
+    }
+
+    .cal-day-cell.selected-cal-day.light-pink .cal-day-num,
+    .cal-day-cell.selected-cal-day.dark-pink .cal-day-num {
+      background: #FFF;
+      color: var(--cal-dark-pink);
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
+    }
+
+    .cal-mato-icon {
+      width: 20px;
+      height: 20px;
+      margin: 1px 0 2px;
+      flex-shrink: 0;
+    }
+
+    .cal-rate-badge {
+      font-size: 10.5px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: #FFF;
+    }
+
+    .cal-shots-sub {
+      font-size: 8.5px;
+      font-weight: 700;
+      line-height: 1.1;
+      opacity: 0.94;
+      color: #FFF;
+    }
+
+    .cal-memo-text {
+      width: 100%;
+      margin-top: 3px;
+      font-size: 8px;
+      line-height: 1.15;
+      font-weight: 700;
+      text-align: center;
+      color: var(--ink-brown);
+      background: rgba(255, 255, 255, 0.92);
+      border-radius: 3px;
+      padding: 1px 2px;
+      word-break: break-all;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* ================= 分析ビュー ================= */
+    .analytics-scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: calc(var(--safe-top) + 14px) 14px calc(var(--safe-bottom) + 94px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .analytics-page-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--ink-brown);
+      margin: 0 4px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .stat-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 16px rgba(90, 65, 55, 0.06);
+    }
+
+    .stat-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .stat-card-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink-brown);
+    }
+
+    .stat-card-sub {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-sub);
+    }
+
+    /* サマリー2カラム（直近100射 & 今月） */
+    .hero-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .hero-stat-box {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 0 4px 14px rgba(90, 65, 55, 0.06);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .hero-stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-sub);
+      margin-bottom: 4px;
+    }
+
+    .hero-stat-value {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--cal-dark-pink);
+      line-height: 1.1;
+    }
+
+    .hero-stat-value.brown {
+      color: var(--accent-brown);
+    }
+
+    .hero-stat-detail {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-brown);
+      margin-top: 4px;
+    }
+
+    .hero-progress-bar {
+      width: 100%;
+      height: 6px;
+      background: #EFE7E2;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .hero-progress-fill {
+      height: 100%;
+      background: var(--cal-dark-pink);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    /* 矢どころ分布分析 */
+    .filter-pills {
+      display: flex;
+      gap: 4px;
+      background: #F4ECE6;
+      padding: 3px;
+      border-radius: 999px;
+    }
+
+    .filter-pill-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-sub);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .filter-pill-btn.active {
+      background: #FFF;
+      color: var(--ink-brown);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+
+    .yado-analysis-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .yado-mini-stage {
+      width: 156px;
+      height: 156px;
+      flex-shrink: 0;
+      position: relative;
+      background: #FAF5F0;
+      border-radius: 14px;
+      border: 1px solid var(--border-soft);
+      overflow: hidden;
+    }
+
+    #analysisYadoCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .direction-breakdown {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .dir-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .dir-row-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-brown);
+    }
+
+    .dir-bar-track {
+      width: 100%;
+      height: 6px;
+      background: #EFE7E2;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .dir-bar-fill {
+      height: 100%;
+      background: var(--accent-brown);
+      border-radius: 999px;
+    }
+
+    .tendency-badge {
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-brown);
+      background: #F8F1EA;
+      padding: 6px 10px;
+      border-radius: 10px;
+      line-height: 1.35;
+    }
+
+    /* 月ごとの的中率一覧リスト */
+    .monthly-rate-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .monthly-rate-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .monthly-rate-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .monthly-rate-month {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink-brown);
+    }
+
+    .monthly-rate-numbers {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-sub);
+    }
+
+    .monthly-rate-numbers strong {
+      font-size: 15px;
+      color: var(--cal-dark-pink);
+      margin-left: 6px;
+    }
+
+    .monthly-rate-numbers strong.below-goal {
+      color: var(--cal-light-pink);
+    }
+
+    .monthly-bar-bg {
+      position: relative;
+      width: 100%;
+      height: 9px;
+      background: #F1E8E4;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .monthly-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--cal-dark-pink);
+      transition: width 0.3s ease;
+    }
+
+    .monthly-bar-fill.below-goal {
+      background: var(--cal-light-pink);
+    }
+
+    .monthly-goal-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--ink-brown);
+      opacity: 0.55;
+    }
+
+    /* 矢どころの丸サイズ設定スライダー */
     .marker-size-control {
       display: flex;
       flex-direction: column;
@@ -50,16 +861,515 @@ new_setting_and_backup_css = """    /* 矢どころの丸サイズ設定スラ�
     }
 
     /* バックアップ・引継ぎカード */
-    .backup-desc {"""
+    .backup-desc {
+      font-size: 11.5px;
+      color: var(--ink-sub);
+      line-height: 1.45;
+      margin: 0 0 10px;
+    }
 
-assert old_backup_css in html, "old_backup_css not found"
-html = html.replace(old_backup_css, new_setting_and_backup_css)
+    .legacy-info-pill {
+      background: #F8F1EA;
+      border: 1px solid rgba(124, 90, 67, 0.18);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-brown);
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
 
-# 2. Add marker size card in Analytics view
-old_backup_card_html = """        <!-- データバックアップ・引継ぎカード -->
-        <div class="stat-card">"""
+    .backup-btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
 
-new_setting_card_html = """        <!-- 矢どころ表示設定カード -->
+    .backup-action-btn {
+      border: 1px solid rgba(124, 90, 67, 0.22);
+      background: #FAF5EE;
+      color: var(--ink-brown);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 10px 8px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      text-align: center;
+    }
+
+    .backup-action-btn.primary {
+      background: var(--accent-brown);
+      color: #FFF;
+      border-color: var(--accent-brown);
+    }
+
+    .backup-action-btn.warn {
+      background: #FFF;
+      color: var(--hit-red);
+      border-color: rgba(200, 75, 75, 0.35);
+    }
+
+    .backup-action-btn:active {
+      transform: scale(0.97);
+    }
+
+    .backup-status-msg {
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--cal-dark-pink);
+      min-height: 16px;
+    }
+
+    /* 右下フローティングメモボタン（通常時はアイコンのみ） */
+    .memo-fab {
+      position: fixed;
+      right: 16px;
+      bottom: calc(var(--safe-bottom) + 82px);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--accent-brown);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(60, 42, 30, 0.16);
+      z-index: 25;
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .memo-fab.visible {
+      display: flex;
+    }
+
+    .memo-fab:active {
+      transform: scale(0.92);
+    }
+
+    /* タップ時に開くメモ入力ポップオーバー */
+    .memo-popover {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: calc(var(--safe-bottom) + 82px);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 10px 12px;
+      box-shadow: 0 8px 26px rgba(45, 30, 20, 0.16);
+      z-index: 28;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .memo-popover.open {
+      display: flex;
+    }
+
+    .memo-bar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .memo-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .memo-bar-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-brown);
+    }
+
+    .memo-date-picker {
+      border: 1px solid rgba(124, 90, 67, 0.2);
+      background: #FDF3F4;
+      color: var(--ink-brown);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    .memo-close-btn {
+      border: none;
+      background: #EFE8DE;
+      color: var(--ink-brown);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .memo-input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .memo-text-input {
+      flex: 1;
+      border: 1px solid rgba(124, 90, 67, 0.2);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      color: var(--ink-brown);
+      background: #FFF;
+      outline: none;
+    }
+
+    .memo-save-btn {
+      border: none;
+      background: var(--accent-brown);
+      color: #FFF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 0 14px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    /* ================= 下部フローティング3タブバー（カレンダー・矢どころ・分析） ================= */
+    .bottom-nav {
+      position: fixed;
+      left: 50%;
+      bottom: calc(var(--safe-bottom) + 14px);
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 5px;
+      border-radius: 999px;
+      box-shadow: 0 6px 24px rgba(60, 42, 30, 0.14);
+      border: 1px solid var(--border-soft);
+      z-index: 30;
+      white-space: nowrap;
+    }
+
+    .nav-tab {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      border: none;
+      background: transparent;
+      color: var(--ink-sub);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .nav-tab.active {
+      background: #F4ECE4;
+      color: var(--ink-brown);
+    }
+
+    /* ================= モーダル類 ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(35, 25, 18, 0.42);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      background: #FFFDF9;
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+      border: 1px solid rgba(124, 90, 67, 0.16);
+      color: var(--ink-brown);
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink-brown);
+      margin: 0 0 14px;
+      text-align: center;
+    }
+
+    .shitsu-option-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .shitsu-opt-btn {
+      border: 1px solid rgba(124, 90, 67, 0.18);
+      background: #F7F1E7;
+      color: var(--ink-brown);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .shitsu-opt-btn:active {
+      background: var(--accent-brown);
+      color: #FFF;
+    }
+
+    .custom-shitsu-area {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .custom-shitsu-area.open {
+      display: flex;
+    }
+
+    .modal-input {
+      width: 100%;
+      border: 1px solid rgba(124, 90, 67, 0.2);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 13px;
+      color: var(--ink-brown);
+      outline: none;
+      background: #FFF;
+    }
+
+    .modal-textarea {
+      width: 100%;
+      height: 110px;
+      border: 1px solid rgba(124, 90, 67, 0.2);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-family: monospace;
+      color: var(--ink-brown);
+      outline: none;
+      background: #FFF;
+      resize: none;
+    }
+
+    .modal-btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .modal-btn {
+      flex: 1;
+      border: none;
+      border-radius: 10px;
+      padding: 9px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .modal-btn.primary {
+      background: var(--accent-brown);
+      color: #FFF;
+    }
+
+    .modal-btn.danger {
+      background: var(--hit-red);
+      color: #FFF;
+    }
+
+    .modal-btn.secondary {
+      background: #EFE8DE;
+      color: var(--ink-brown);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 薄桜・金 和柄丸紋ベース背景レイヤー -->
+  <div class="bg-art-layer">
+    <svg viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <pattern id="usuzakura_seigaiha" width="40" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="20" cy="20" r="18" fill="none" stroke="#E2BD7D" stroke-width="1.2" opacity="0.45" />
+          <circle cx="20" cy="20" r="12" fill="none" stroke="#E2BD7D" stroke-width="1.2" opacity="0.45" />
+          <circle cx="20" cy="20" r="6" fill="none" stroke="#E2BD7D" stroke-width="1.2" opacity="0.45" />
+          <circle cx="0" cy="20" r="18" fill="none" stroke="#E2BD7D" stroke-width="1.2" opacity="0.45" />
+          <circle cx="40" cy="20" r="18" fill="none" stroke="#E2BD7D" stroke-width="1.2" opacity="0.45" />
+        </pattern>
+        <pattern id="usuzakura_sangi" width="24" height="24" patternUnits="userSpaceOnUse">
+          <path d="M2,4 H10 M2,8 H10 M14,2 V10 M18,2 V10 M2,14 V22 M6,14 V22 M14,16 H22 M14,20 H22" stroke="#D9AE68" stroke-width="1.6" />
+        </pattern>
+        <pattern id="usuzakura_shippo" width="22" height="22" patternUnits="userSpaceOnUse">
+          <circle cx="11" cy="11" r="9" fill="none" stroke="#D9AE68" stroke-width="2.2" />
+          <circle cx="0" cy="0" r="9" fill="none" stroke="#D9AE68" stroke-width="2.2" />
+          <circle cx="22" cy="0" r="9" fill="none" stroke="#D9AE68" stroke-width="2.2" />
+          <circle cx="0" cy="22" r="9" fill="none" stroke="#D9AE68" stroke-width="2.2" />
+          <circle cx="22" cy="22" r="9" fill="none" stroke="#D9AE68" stroke-width="2.2" />
+        </pattern>
+        <pattern id="usuzakura_asanoha" width="24" height="42" patternUnits="userSpaceOnUse">
+          <path d="M12,0 L24,21 L12,42 L0,21 Z M12,0 V42 M0,21 H24 M0,0 L24,42 M24,0 L0,42" stroke="#D9AE68" stroke-width="1" fill="none" opacity="0.72" />
+        </pattern>
+      </defs>
+      <rect width="400" height="800" fill="#FDF3F4" />
+      <circle cx="105" cy="45" r="78" fill="url(#usuzakura_sangi)" opacity="0.82" />
+      <circle cx="-8" cy="510" r="64" fill="url(#usuzakura_sangi)" opacity="0.78" />
+      <circle cx="365" cy="25" r="56" fill="url(#usuzakura_asanoha)" opacity="0.88" />
+      <circle cx="385" cy="365" r="52" fill="url(#usuzakura_shippo)" opacity="0.82" />
+      <circle cx="315" cy="665" r="46" fill="url(#usuzakura_seigaiha)" opacity="0.95" />
+      <path d="M0,210 Q65,180 115,245 T0,310 Z" fill="url(#usuzakura_seigaiha)" />
+      <path d="M400,120 Q320,115 290,185 T400,255 Z" fill="url(#usuzakura_seigaiha)" />
+      <path d="M400,435 Q310,425 275,505 T400,575 Z" fill="url(#usuzakura_seigaiha)" />
+      <path d="M0,625 Q95,605 155,695 T400,745 L400,800 L0,800 Z" fill="url(#usuzakura_seigaiha)" />
+    </svg>
+  </div>
+
+  <div class="app-container">
+
+    <!-- ==================== 1. カレンダービュー（初期表示） ==================== -->
+    <section id="view-calendar" class="view active">
+      <div id="calScrollArea" class="cal-scroll-area"></div>
+
+      <!-- 通常時は右下にアイコンだけ表示 -->
+      <button id="memoFabBtn" class="memo-fab visible" aria-label="メモを入力">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      </button>
+
+      <!-- タップ時に開くメモ入力ポップオーバー -->
+      <div id="memoPopover" class="memo-popover">
+        <div class="memo-bar-top">
+          <div class="memo-bar-left">
+            <span class="memo-bar-label">メモ</span>
+            <input id="memoDatePicker" type="date" class="memo-date-picker" />
+          </div>
+          <button id="memoCloseBtn" class="memo-close-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div class="memo-input-row">
+          <input id="memoTextInput" type="text" class="memo-text-input" placeholder="メモを入力（例：弦交換、審査、体調など）" />
+          <button id="memoSaveBtn" class="memo-save-btn">保存</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 矢どころビュー ==================== -->
+    <section id="view-yado" class="view">
+      <header class="yado-header">
+        <div class="date-summary-bar">
+          <div id="yadoDateTitle" class="current-date-label">2026年11月30日 (月)</div>
+          <div id="dailyStatPill" class="daily-stat-pill">0射 0中 <span class="rate">0%</span></div>
+        </div>
+        <div id="weekStripWrapper" class="week-strip-wrapper"></div>
+      </header>
+
+      <div id="canvasStage" class="canvas-stage">
+        <canvas id="yadoCanvas"></canvas>
+
+        <div id="crosshairBar" class="crosshair-confirm-bar">
+          <button id="confirmShotBtn" class="confirm-record-btn hit">1本目 (中り) 画面タップで記録</button>
+          <button id="cancelCrosshairBtn" class="confirm-cancel-btn">✕</button>
+        </div>
+
+        <div class="shitsu-box">
+          <div class="shitsu-box-header">
+            <span class="shitsu-box-title">失の記録</span>
+            <button id="openShitsuModalBtn" class="shitsu-add-btn">＋追加</button>
+          </div>
+          <div id="shitsuList" class="shitsu-list">
+            <div class="shitsu-empty">なし</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 分析ビュー ==================== -->
+    <section id="view-analytics" class="view">
+      <div class="analytics-scroll-area">
+        <h2 class="analytics-page-title">的中・矢どころ分析</h2>
+
+        <!-- 直近100射 & 今月の的中率カード -->
+        <div class="hero-stats-grid">
+          <div class="hero-stat-box">
+            <div class="hero-stat-label">直近100射の的中率</div>
+            <div id="recent100RateValue" class="hero-stat-value">0%</div>
+            <div id="recent100Detail" class="hero-stat-detail">0中 / 0射</div>
+            <div class="hero-progress-bar">
+              <div id="recent100Progress" class="hero-progress-fill" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="hero-stat-box">
+            <div id="thisMonthLabel" class="hero-stat-label">今月の的中率</div>
+            <div id="thisMonthRateValue" class="hero-stat-value brown">0%</div>
+            <div id="thisMonthDetail" class="hero-stat-detail">0中 / 0射</div>
+            <div class="hero-progress-bar">
+              <div id="thisMonthProgress" class="hero-progress-fill" style="width:0%; background: var(--accent-brown);"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 矢どころ分布・偏り分析カード -->
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-card-title">矢どころ傾向</span>
+            <div class="filter-pills" id="yadoScopePills">
+              <button class="filter-pill-btn active" data-scope="recent100">直近100射</button>
+              <button class="filter-pill-btn" data-scope="month">今月</button>
+              <button class="filter-pill-btn" data-scope="all">全期間</button>
+            </div>
+          </div>
+          <div class="yado-analysis-wrap">
+            <div class="yado-mini-stage">
+              <canvas id="analysisYadoCanvas"></canvas>
+            </div>
+            <div id="directionBreakdown" class="direction-breakdown"></div>
+          </div>
+          <div id="tendencySummaryText" class="tendency-badge">
+            記録がたまると矢どころの重心と外れ傾向が表示されます。
+          </div>
+        </div>
+
+        <!-- 月ごとの的中率一覧カード -->
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-card-title">月ごとの的中率</span>
+            <span class="stat-card-sub">縦線＝月別目標</span>
+          </div>
+          <div id="monthlyRateList" class="monthly-rate-list"></div>
+        </div>
+
+        <!-- 矢どころ表示設定カード -->
         <div class="stat-card">
           <div class="stat-card-header">
             <span class="stat-card-title">矢どころの丸サイズ</span>
@@ -76,22 +1386,146 @@ new_setting_card_html = """        <!-- 矢どころ表示設定カード -->
         </div>
 
         <!-- データバックアップ・引継ぎカード -->
-        <div class="stat-card">"""
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-card-title">データ安全管理・引継ぎ</span>
+            <span class="stat-card-sub" id="totalStoredCountLabel">全0射保存中</span>
+          </div>
+          <div id="legacyStatusBox" class="legacy-info-pill">
+            旧アプリデータの検出状態を確認中...
+          </div>
+          <p class="backup-desc">
+            元のアプリのデータは削除せずそのまま残してあります。万が一表示がおかしくなっても、下の「引継ぎをやり直す」で何度でもクリーンに再取得できます。
+          </p>
+          <div class="backup-btn-grid">
+            <button id="exportJsonFileBtn" class="backup-action-btn primary">新データ保存</button>
+            <button id="exportLegacyRawBtn" class="backup-action-btn">旧データそのまま保存</button>
+            <button id="copyBackupTextBtn" class="backup-action-btn">引継ぎコードコピー</button>
+            <button id="openPasteModalBtn" class="backup-action-btn">コード貼り付け復元</button>
+            <button id="importJsonFileBtn" class="backup-action-btn">ファイル読込</button>
+            <button id="reMigrateLegacyBtn" class="backup-action-btn warn">引継ぎをやり直す</button>
+          </div>
+          <input id="importFileInput" type="file" accept=".json,application/json" style="display:none;" />
+          <div id="backupStatusMsg" class="backup-status-msg"></div>
+        </div>
+      </div>
+    </section>
 
-assert old_backup_card_html in html, "old_backup_card_html not found"
-html = html.replace(old_backup_card_html, new_setting_card_html)
+    <!-- ==================== 下部フローティング3タブバー ==================== -->
+    <nav class="bottom-nav">
+      <button id="tabCal" class="nav-tab active">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <rect x="3" y="4" width="18" height="17" rx="3" />
+          <line x1="3" y1="9" x2="21" y2="9" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+        </svg>
+        <span>カレンダー</span>
+      </button>
+      <button id="tabYado" class="nav-tab">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="5" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+        </svg>
+        <span>矢どころ</span>
+      </button>
+      <button id="tabAnalytics" class="nav-tab">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+        <span>分析</span>
+      </button>
+    </nav>
 
-# 3. Update appState to persist markerRadius (default 7.2)
-old_app_state = """    let appState = {
-      defaultGoalRate: 50,
-      monthlyGoals: {},
-      selectedDate: TODAY_KEY,
-      memoTargetDate: TODAY_KEY,
-      analysisScope: 'recent100',
-      records: {}
-    };"""
+  </div>
 
-new_app_state = """    let appState = {
+  <!-- ==================== 失記録モーダル ==================== -->
+  <div id="shitsuModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 class="modal-title">失の内容を選択</h3>
+      <div class="shitsu-option-grid">
+        <button class="shitsu-opt-btn" data-reason="矢こぼれ">矢こぼれ</button>
+        <button class="shitsu-opt-btn" data-reason="筈こぼれ">筈こぼれ</button>
+        <button class="shitsu-opt-btn" data-reason="暴発">暴発</button>
+        <button id="shitsuOtherBtn" class="shitsu-opt-btn">その他</button>
+      </div>
+      <div id="customShitsuArea" class="custom-shitsu-area">
+        <input id="customShitsuInput" type="text" class="modal-input" placeholder="内容を入力（例：弦切れ）" />
+        <button id="customShitsuSaveBtn" class="modal-btn primary">記録する</button>
+      </div>
+      <div class="modal-btn-row">
+        <button id="closeShitsuModalBtn" class="modal-btn secondary">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 矢の編集・削除モーダル ==================== -->
+  <div id="editShotModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 id="editShotTitle" class="modal-title">1本目の編集</h3>
+      <div class="modal-btn-row">
+        <button id="moveShotBtn" class="modal-btn primary">位置を移動</button>
+        <button id="deleteShotBtn" class="modal-btn danger">削除</button>
+      </div>
+      <div class="modal-btn-row">
+        <button id="closeEditShotBtn" class="modal-btn secondary">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 月ごとの目標的中率モーダル ==================== -->
+  <div id="goalModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 id="goalModalTitle" class="modal-title">月の目標的中率 (%)</h3>
+      <select id="goalMonthSelect" class="modal-input" style="margin-bottom:8px;"></select>
+      <input id="goalRateInput" type="number" min="0" max="100" class="modal-input" value="50" placeholder="目標的中率 (%)" />
+      <div class="modal-btn-row">
+        <button id="saveGoalBtn" class="modal-btn primary">設定</button>
+        <button id="closeGoalBtn" class="modal-btn secondary">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 引継ぎコード貼り付けモーダル ==================== -->
+  <div id="pasteImportModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 class="modal-title">引継ぎコードから復元</h3>
+      <textarea id="pasteImportTextarea" class="modal-textarea" placeholder="コピーした引継ぎデータ（JSON）をここに貼り付けてください"></textarea>
+      <div class="modal-btn-row">
+        <button id="mergeImportBtn" class="modal-btn primary">合体して追加</button>
+        <button id="overwriteImportBtn" class="modal-btn danger">上書き復元</button>
+      </div>
+      <div class="modal-btn-row">
+        <button id="closePasteModalBtn" class="modal-btn secondary">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== データ管理 ====================
+    const STORAGE_KEY = 'kyudo_yado_app_v1';
+    const LEGACY_MIGRATED_FLAG = 'kyudo_legacy_v1_migrated';
+    const SCHEMA_VERSION = 1;
+
+    function formatDateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseDateKey(key) {
+      const [y, m, d] = key.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    const TODAY = new Date();
+    const TODAY_KEY = formatDateKey(TODAY);
+
+    let appState = {
       defaultGoalRate: 50,
       markerRadius: 7.2,
       monthlyGoals: {},
@@ -99,56 +1533,398 @@ new_app_state = """    let appState = {
       memoTargetDate: TODAY_KEY,
       analysisScope: 'recent100',
       records: {}
-    };"""
+    };
 
-assert old_app_state in html, "old_app_state not found"
-html = html.replace(old_app_state, new_app_state)
+    function getGoalForMonth(monthKey) {
+      if (typeof appState.monthlyGoals[monthKey] === 'number') {
+        return appState.monthlyGoals[monthKey];
+      }
+      return appState.defaultGoalRate;
+    }
 
-old_export_payload = """        defaultGoalRate: appState.defaultGoalRate,
-        monthlyGoals: appState.monthlyGoals,
-        records: appState.records"""
-
-new_export_payload = """        defaultGoalRate: appState.defaultGoalRate,
+    function buildExportPayload() {
+      return {
+        appName: 'kyudo-yado-log',
+        schemaVersion: SCHEMA_VERSION,
+        exportedAt: new Date().toISOString(),
+        coordinateSystem: {
+          origin: 'target_center',
+          radiusUnit: 1.0,
+          rightIsFront: true,
+          leftIsBack: true,
+          negativeYIsUp: true
+        },
+        defaultGoalRate: appState.defaultGoalRate,
         markerRadius: appState.markerRadius,
         monthlyGoals: appState.monthlyGoals,
-        records: appState.records"""
+        records: appState.records
+      };
+    }
 
-assert old_export_payload in html, "old_export_payload not found"
-html = html.replace(old_export_payload, new_export_payload)
+    // スマホ内の旧アプリデータ（kyudo_YYYY-MM-DD）を読み取り専用で収集
+    function scanLegacyLocalStorage() {
+      const legacyKeyRegex = /^kyudo_(\d{4}-\d{2}-\d{2})$/;
+      const rawMap = {};
+      let dayCount = 0;
+      let shotCount = 0;
 
-old_load_state = """          appState.defaultGoalRate = parsed.defaultGoalRate ?? parsed.goalRate ?? 50;
-          appState.monthlyGoals = parsed.monthlyGoals ?? {};"""
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        const match = key.match(legacyKeyRegex);
+        if (!match) continue;
+        try {
+          const arr = JSON.parse(localStorage.getItem(key));
+          if (Array.isArray(arr) && arr.length > 0) {
+            rawMap[key] = arr;
+            dayCount++;
+            shotCount += arr.length;
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      return { rawMap, dayCount, shotCount };
+    }
 
-new_load_state = """          appState.defaultGoalRate = parsed.defaultGoalRate ?? parsed.goalRate ?? 50;
+    // 旧アプリ（TARGET_RADIUS=180, TARGET_SPACING=1800）の1射を新形式へ変換
+    function convertLegacyShot(legacyShot, dateKey, index) {
+      const rawX = Number(legacyShot.x) || 0;
+      const rawY = Number(legacyShot.y) || 0;
+
+      let localX = rawX;
+      if (rawX < -900) localX = rawX + 1800;
+      else if (rawX > 900) localX = rawX - 1800;
+
+      const normX = localX / 180;
+      const normY = rawY / 180;
+      const hit = Math.hypot(normX, normY) <= 1.0;
+
+      return {
+        id: `legacy_${dateKey}_${legacyShot.number ?? (index + 1)}_${Math.round(rawX)}_${Math.round(rawY)}`,
+        type: 'target',
+        x: normX,
+        y: normY,
+        hit
+      };
+    }
+
+    // 旧localStorageデータを自動検出・引継ぎ（旧データは絶対に消さない）
+    function migrateLegacyLocalStorage(force = false) {
+      if (!force && localStorage.getItem(LEGACY_MIGRATED_FLAG) === 'done') return 0;
+
+      let importedShotsCount = 0;
+      const { rawMap } = scanLegacyLocalStorage();
+
+      Object.keys(rawMap).sort().forEach(key => {
+        const dateKey = key.replace('kyudo_', '');
+        const rawList = rawMap[key];
+        const sorted = [...rawList].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+        const current = getDayRecord(dateKey);
+        const existingIds = new Set(current.shots.map(s => s.id));
+
+        sorted.forEach((item, idx) => {
+          const converted = convertLegacyShot(item, dateKey, idx);
+          if (!existingIds.has(converted.id)) {
+            current.shots.push(converted);
+            importedShotsCount++;
+          }
+        });
+      });
+
+      localStorage.setItem(LEGACY_MIGRATED_FLAG, 'done');
+      if (importedShotsCount > 0 || force) {
+        saveState();
+      }
+      return importedShotsCount;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState.defaultGoalRate = parsed.defaultGoalRate ?? parsed.goalRate ?? 50;
           appState.markerRadius = typeof parsed.markerRadius === 'number' ? parsed.markerRadius : 7.2;
-          appState.monthlyGoals = parsed.monthlyGoals ?? {};"""
+          appState.monthlyGoals = parsed.monthlyGoals ?? {};
+          appState.records = parsed.records ?? {};
+          Object.keys(appState.records).forEach(k => {
+            if (appState.records[k].gearNote && !appState.records[k].memo) {
+              appState.records[k].memo = appState.records[k].gearNote;
+            }
+          });
+        }
+      } catch (e) {
+        console.error(e);
+      }
 
-assert old_load_state in html, "old_load_state not found"
-html = html.replace(old_load_state, new_load_state)
+      const migratedCount = migrateLegacyLocalStorage(false);
+      if (migratedCount > 0) {
+        setTimeout(() => {
+          showBackupStatus(`旧アプリから${migratedCount}射の記録を自動で引き継ぎました（元データも保持中）。`);
+        }, 300);
+      }
+    }
 
-# 4. Use appState.markerRadius in renderCanvas & findTappedShotIndex
-old_const_radius = "    const SHOT_MARKER_RADIUS = 5.8;"
-new_const_radius = "    function getShotMarkerRadius() { return appState.markerRadius || 7.2; }"
-assert old_const_radius in html, "old_const_radius not found"
-html = html.replace(old_const_radius, new_const_radius)
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildExportPayload()));
+    }
 
-old_render_marker = """        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, SHOT_MARKER_RADIUS, 0, Math.PI * 2);
-        ctx.fillStyle = shot.hit ? '#C84B4B' : '#6B7280';
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.stroke();
-        ctx.restore();
+    function getDayRecord(dateKey) {
+      if (!appState.records[dateKey]) {
+        appState.records[dateKey] = { shots: [], memo: '' };
+      }
+      return appState.records[dateKey];
+    }
 
-        const label = String(idx + 1);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = label.length >= 2 ? 'bold 6.8px sans-serif' : 'bold 7.8px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, pos.x, pos.y + 0.4);"""
+    function calcDayStats(dateKey) {
+      const rec = appState.records[dateKey];
+      if (!rec || !rec.shots || rec.shots.length === 0) {
+        return { total: 0, hits: 0, rate: 0 };
+      }
+      const total = rec.shots.length;
+      const hits = rec.shots.filter(s => s.hit).length;
+      const rate = Math.round((hits / total) * 100);
+      return { total, hits, rate };
+    }
 
-new_render_marker = """        const markerR = getShotMarkerRadius();
+    // ==================== 週間カレンダー（左右スワイプ対応） ====================
+    const DOW_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
+
+    function getSundayOfWeek(date) {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      d.setDate(d.getDate() - d.getDay());
+      return d;
+    }
+
+    function renderWeekStrip() {
+      const wrapper = document.getElementById('weekStripWrapper');
+      wrapper.innerHTML = '';
+
+      const baseSunday = getSundayOfWeek(TODAY);
+      const startOffset = -12;
+      const endOffset = 4;
+      let targetPageIndex = 12;
+
+      const selectedDateObj = parseDateKey(appState.selectedDate);
+      const selectedSunday = getSundayOfWeek(selectedDateObj);
+
+      for (let w = startOffset; w <= endOffset; w++) {
+        const weekSunday = new Date(baseSunday);
+        weekSunday.setDate(baseSunday.getDate() + w * 7);
+
+        if (formatDateKey(weekSunday) === formatDateKey(selectedSunday)) {
+          targetPageIndex = w - startOffset;
+        }
+
+        const page = document.createElement('div');
+        page.className = 'week-page';
+
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(weekSunday);
+          d.setDate(weekSunday.getDate() + i);
+          const key = formatDateKey(d);
+          const stats = calcDayStats(key);
+
+          const cell = document.createElement('div');
+          cell.className = 'week-day-cell';
+          if (stats.total > 0) cell.classList.add('has-record');
+          if (key === appState.selectedDate) cell.classList.add('selected');
+
+          const dowClass = i === 0 ? 'sun' : (i === 6 ? 'sat' : '');
+          cell.innerHTML = `
+            <span class="week-day-dow ${dowClass}">${DOW_NAMES[i]}</span>
+            <div class="week-day-badge">
+              <span>${d.getDate()}</span>
+              ${stats.total > 0 ? `
+                <svg class="mini-mato-dot" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="#FFF" stroke-width="2.5"/>
+                  <circle cx="12" cy="12" r="5" fill="none" stroke="#FFF" stroke-width="2"/>
+                  <circle cx="12" cy="12" r="1.5" fill="#FFF"/>
+                </svg>` : ''}
+            </div>
+          `;
+
+          cell.addEventListener('click', () => {
+            selectDate(key, false);
+          });
+
+          page.appendChild(cell);
+        }
+        wrapper.appendChild(page);
+      }
+
+      requestAnimationFrame(() => {
+        wrapper.scrollLeft = targetPageIndex * wrapper.clientWidth;
+      });
+    }
+
+    function updateHeaderSummary() {
+      const d = parseDateKey(appState.selectedDate);
+      const dow = DOW_NAMES[d.getDay()];
+      document.getElementById('yadoDateTitle').textContent =
+        `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 (${dow})`;
+
+      const stats = calcDayStats(appState.selectedDate);
+      document.getElementById('dailyStatPill').innerHTML =
+        `${stats.total}射 ${stats.hits}中 <span class="rate">${stats.rate}%</span>`;
+    }
+
+    // ==================== 矢どころCanvas・十字線・ピンチズーム ====================
+    const canvas = document.getElementById('yadoCanvas');
+    const ctx = canvas.getContext('2d');
+    const stage = document.getElementById('canvasStage');
+
+    const MAKU_Y = -5.0;
+    const YAMICHI_Y = 2.0;
+    function getShotMarkerRadius() { return appState.markerRadius || 7.2; }
+
+    let viewTransform = {
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0
+    };
+
+    let crosshair = {
+      active: false,
+      x: 0,
+      y: 0,
+      editingShotIndex: null
+    };
+
+    function getBasePixelsPerRadius() {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      return Math.min(w * 0.28, h * 0.16);
+    }
+
+    function resetViewTransform() {
+      viewTransform.scale = 1;
+      viewTransform.offsetX = 0;
+      viewTransform.offsetY = (stage.clientHeight || window.innerHeight * 0.72) * 0.08;
+      renderCanvas();
+    }
+
+    function worldToScreen(wx, wy) {
+      const cx = stage.clientWidth / 2 + viewTransform.offsetX;
+      const cy = stage.clientHeight / 2 + viewTransform.offsetY;
+      const ppr = getBasePixelsPerRadius() * viewTransform.scale;
+      return {
+        x: cx + wx * ppr,
+        y: cy + wy * ppr
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      const cx = stage.clientWidth / 2 + viewTransform.offsetX;
+      const cy = stage.clientHeight / 2 + viewTransform.offsetY;
+      const ppr = getBasePixelsPerRadius() * viewTransform.scale;
+      return {
+        x: (sx - cx) / ppr,
+        y: (sy - cy) / ppr
+      };
+    }
+
+    function isHitPosition(wx, wy) {
+      return Math.hypot(wx, wy) <= 1.0;
+    }
+
+    function drawKasumiMato(targetCtx, cx, cy, r, withShadow = true) {
+      if (withShadow) {
+        targetCtx.save();
+        targetCtx.shadowColor = 'rgba(40, 28, 18, 0.16)';
+        targetCtx.shadowBlur = 14;
+        targetCtx.shadowOffsetY = 4;
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        targetCtx.fillStyle = '#FFFFFF';
+        targetCtx.fill();
+        targetCtx.restore();
+      }
+
+      const rings = [
+        { ratio: 1.00, color: '#1F1D1B' },
+        { ratio: 0.84, color: '#FFFFFF' },
+        { ratio: 0.68, color: '#1F1D1B' },
+        { ratio: 0.50, color: '#FFFFFF' },
+        { ratio: 0.34, color: '#1F1D1B' },
+        { ratio: 0.16, color: '#FFFFFF' }
+      ];
+
+      rings.forEach(ring => {
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, r * ring.ratio, 0, Math.PI * 2);
+        targetCtx.fillStyle = ring.color;
+        targetCtx.fill();
+      });
+    }
+
+    function renderCanvas() {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      if (w === 0 || h === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      ctx.clearRect(0, 0, w, h);
+
+      const center = worldToScreen(0, 0);
+      const r = getBasePixelsPerRadius() * viewTransform.scale;
+
+      // 1. 幕エリア＆境界線
+      const makuScreenY = worldToScreen(0, MAKU_Y).y;
+      ctx.fillStyle = 'rgba(124, 90, 67, 0.08)';
+      ctx.fillRect(0, 0, w, Math.max(0, makuScreenY));
+
+      ctx.beginPath();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(124, 90, 67, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.moveTo(0, makuScreenY);
+      ctx.lineTo(w, makuScreenY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#7C5A43';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('▲ 幕（上方）', 14, makuScreenY - 6);
+
+      // 2. 矢道エリア＆境界線
+      const yamichiScreenY = worldToScreen(0, YAMICHI_Y).y;
+      ctx.fillStyle = 'rgba(196, 178, 153, 0.22)';
+      ctx.fillRect(0, yamichiScreenY, w, Math.max(0, h - yamichiScreenY));
+
+      ctx.beginPath();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(124, 90, 67, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.moveTo(0, yamichiScreenY);
+      ctx.lineTo(w, yamichiScreenY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#7C5A43';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('▼ 矢道（地面）', 14, yamichiScreenY + 15);
+
+      // 3. 霞的
+      drawKasumiMato(ctx, center.x, center.y, r, true);
+
+      // 4. 記録済みの矢どころマーカー描画
+      const rec = getDayRecord(appState.selectedDate);
+      rec.shots.forEach((shot, idx) => {
+        if (shot.type !== 'target') return;
+        const pos = worldToScreen(shot.x, shot.y);
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.28)';
+        ctx.shadowBlur = 3;
+        ctx.shadowOffsetY = 1;
+
+        const markerR = getShotMarkerRadius();
         ctx.beginPath();
         ctx.arc(pos.x, pos.y, markerR, 0, Math.PI * 2);
         ctx.fillStyle = shot.hit ? '#C84B4B' : '#6B7280';
@@ -164,22 +1940,104 @@ new_render_marker = """        const markerR = getShotMarkerRadius();
         ctx.font = `bold ${fontSize.toFixed(1)}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, pos.x, pos.y + 0.4);"""
+        ctx.fillText(label, pos.x, pos.y + 0.4);
+      });
 
-assert old_render_marker in html, "old_render_marker not found"
-html = html.replace(old_render_marker, new_render_marker)
+      // 5. 十字線（クロスヘア）
+      if (crosshair.active) {
+        const chScreen = worldToScreen(crosshair.x, crosshair.y);
+        const hitNow = isHitPosition(crosshair.x, crosshair.y);
+        const chColor = hitNow ? '#C84B4B' : '#6B7280';
 
-old_find_tapped = """        if (Math.hypot(pos.x - sx, pos.y - sy) <= 13) {"""
-new_find_tapped = """        if (Math.hypot(pos.x - sx, pos.y - sy) <= Math.max(12, getShotMarkerRadius() + 5)) {"""
-assert old_find_tapped in html, "old_find_tapped not found"
-html = html.replace(old_find_tapped, new_find_tapped)
+        ctx.save();
+        ctx.strokeStyle = chColor;
+        ctx.lineWidth = 1.5;
 
-# 5. Update crosshair hit detection: entire horizontal and vertical lines (within tolerance) can be grabbed & slid!
-old_crosshair_grab = """    // 指で十字線の中心が隠れないように上方向へずらすオフセット（px）
-    const FINGER_LIFT_OFFSET_Y = 46;
-    const CROSSHAIR_GRAB_RADIUS = 64;"""
+        ctx.beginPath();
+        ctx.moveTo(0, chScreen.y);
+        ctx.lineTo(w, chScreen.y);
+        ctx.moveTo(chScreen.x, 0);
+        ctx.lineTo(chScreen.x, h);
+        ctx.stroke();
 
-new_crosshair_grab = """    // 指で十字線の中心が隠れないように上方向へずらすオフセット（px）
+        ctx.beginPath();
+        ctx.arc(chScreen.x, chScreen.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = hitNow ? 'rgba(200, 75, 75, 0.22)' : 'rgba(107, 114, 128, 0.22)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+
+        updateCrosshairConfirmBar(chScreen.x, chScreen.y, hitNow);
+      } else {
+        document.getElementById('crosshairBar').classList.remove('visible');
+      }
+    }
+
+    function updateCrosshairConfirmBar(sx, sy, hitNow) {
+      const bar = document.getElementById('crosshairBar');
+      const btn = document.getElementById('confirmShotBtn');
+      const rec = getDayRecord(appState.selectedDate);
+
+      const shotNum = crosshair.editingShotIndex !== null
+        ? crosshair.editingShotIndex + 1
+        : rec.shots.length + 1;
+
+      btn.textContent = crosshair.editingShotIndex !== null
+        ? `${shotNum}本目 移動確定`
+        : `${shotNum}本目 (${hitNow ? '中り' : '外れ'}) 記録`;
+
+      btn.className = `confirm-record-btn ${hitNow ? 'hit' : 'miss'}`;
+
+      const clampedX = Math.max(105, Math.min(stage.clientWidth - 105, sx));
+      const clampedY = Math.max(58, Math.min(stage.clientHeight - 20, sy));
+
+      bar.style.left = `${clampedX}px`;
+      bar.style.top = `${clampedY}px`;
+      bar.classList.add('visible');
+    }
+
+    function commitCrosshairShot() {
+      if (!crosshair.active) return;
+      const rec = getDayRecord(appState.selectedDate);
+      const hit = isHitPosition(crosshair.x, crosshair.y);
+
+      if (crosshair.editingShotIndex !== null) {
+        const targetShot = rec.shots[crosshair.editingShotIndex];
+        if (targetShot) {
+          targetShot.x = crosshair.x;
+          targetShot.y = crosshair.y;
+          targetShot.hit = hit;
+        }
+        crosshair.editingShotIndex = null;
+      } else {
+        rec.shots.push({
+          id: Date.now(),
+          type: 'target',
+          x: crosshair.x,
+          y: crosshair.y,
+          hit
+        });
+      }
+
+      crosshair.active = false;
+      saveState();
+      refreshAllViews();
+    }
+
+    let activePointers = new Map();
+    let initialPinchDist = 0;
+    let initialScale = 1;
+    let lastPanCenter = null;
+    let pointerDownPos = null;
+    let isDraggingCrosshair = false;
+    let dragOffsetScreen = { x: 0, y: 0 };
+    let wasPinching = false;
+    let crosshairWasActiveOnDown = false;
+    let singleTouchTimer = null;
+    let pendingSingleTouch = null;
+
+    // 指で十字線の中心が隠れないように上方向へずらすオフセット（px）
     const FINGER_LIFT_OFFSET_Y = 46;
     const CROSSHAIR_LINE_GRAB_DIST = 34;
 
@@ -190,27 +2048,58 @@ new_crosshair_grab = """    // 指で十字線の中心が隠れないように�
       const dy = Math.abs(sy - chScreen.y);
       // 十字の縦線または横線の近く（ライン全体）に触れていればtrue
       return dx <= CROSSHAIR_LINE_GRAB_DIST || dy <= CROSSHAIR_LINE_GRAB_DIST;
-    }"""
+    }
 
-assert old_crosshair_grab in html, "old_crosshair_grab not found"
-html = html.replace(old_crosshair_grab, new_crosshair_grab)
+    function getPinchDistance() {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
 
-old_pointer_down_crosshair = """        if (crosshair.active) {
-          const chScreen = worldToScreen(crosshair.x, crosshair.y);
-          const distToCrosshair = Math.hypot(sx - chScreen.x, sy - chScreen.y);
+    function getPinchCenter() {
+      const pts = Array.from(activePointers.values());
+      return {
+        x: (pts[0].x + pts[1].x) / 2,
+        y: (pts[0].y + pts[1].y) / 2
+      };
+    }
 
-          if (distToCrosshair <= CROSSHAIR_GRAB_RADIUS) {
-            // 十字線の周囲を触った場合：スライド操作の準備（指が中心を隠さないようオフセット保持）
-            dragOffsetScreen = {
-              x: chScreen.x - sx,
-              y: chScreen.y - sy
-            };
-          } else {
-            dragOffsetScreen = { x: 0, y: -FINGER_LIFT_OFFSET_Y };
-          }
-        }"""
+    function findTappedShotIndex(sx, sy) {
+      const rec = getDayRecord(appState.selectedDate);
+      for (let i = rec.shots.length - 1; i >= 0; i--) {
+        const s = rec.shots[i];
+        if (s.type !== 'target') continue;
+        const pos = worldToScreen(s.x, s.y);
+        if (Math.hypot(pos.x - sx, pos.y - sy) <= Math.max(12, getShotMarkerRadius() + 5)) {
+          return i;
+        }
+      }
+      return -1;
+    }
 
-new_pointer_down_crosshair = """        if (crosshair.active) {
+    function clearPendingSingleTouch() {
+      if (singleTouchTimer) {
+        clearTimeout(singleTouchTimer);
+        singleTouchTimer = null;
+      }
+      pendingSingleTouch = null;
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      activePointers.set(e.pointerId, { x: sx, y: sy });
+
+      if (activePointers.size === 1) {
+        wasPinching = false;
+        pointerDownPos = { x: sx, y: sy };
+        crosshairWasActiveOnDown = crosshair.active;
+        isDraggingCrosshair = false;
+
+        if (crosshair.active) {
           const chScreen = worldToScreen(crosshair.x, crosshair.y);
           if (isNearCrosshair(sx, sy)) {
             // 十字線のライン上（縦線・横線全体）を触った場合：掴んだ位置との相対距離を保ったままスライド
@@ -221,49 +2110,998 @@ new_pointer_down_crosshair = """        if (crosshair.active) {
           } else {
             dragOffsetScreen = { x: 0, y: -FINGER_LIFT_OFFSET_Y };
           }
-        }"""
+        } else {
+          // 十字線がまだ出ていない状態：2本指ピンチの1本目かもしれないので少し待ってから十字線表示
+          const tappedIdx = findTappedShotIndex(sx, sy);
+          if (tappedIdx === -1) {
+            pendingSingleTouch = { x: sx, y: sy };
+            singleTouchTimer = setTimeout(() => {
+              if (activePointers.size === 1 && !wasPinching && pendingSingleTouch) {
+                const wPos = screenToWorld(pendingSingleTouch.x, pendingSingleTouch.y - FINGER_LIFT_OFFSET_Y);
+                wPos.y = Math.max(MAKU_Y - 1.2, Math.min(YAMICHI_Y + 1.2, wPos.y));
+                crosshair.active = true;
+                crosshair.x = wPos.x;
+                crosshair.y = wPos.y;
+                dragOffsetScreen = { x: 0, y: -FINGER_LIFT_OFFSET_Y };
+                isDraggingCrosshair = true;
+                pendingSingleTouch = null;
+                renderCanvas();
+              }
+            }, 95);
+          }
+        }
+      } else if (activePointers.size >= 2) {
+        // 2本指（ズーム・パン操作）：十字線は出さず、すでに表示中のものも維持してズームのみ行う
+        clearPendingSingleTouch();
+        isDraggingCrosshair = false;
+        wasPinching = true;
+        initialPinchDist = getPinchDistance();
+        initialScale = viewTransform.scale;
+        lastPanCenter = getPinchCenter();
+      }
+    });
 
-assert old_pointer_down_crosshair in html, "old_pointer_down_crosshair not found"
-html = html.replace(old_pointer_down_crosshair, new_pointer_down_crosshair)
+    canvas.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      activePointers.set(e.pointerId, { x: sx, y: sy });
 
-old_pointer_move_crosshair = """        if (crosshair.active) {
-          if (!isDraggingCrosshair && moveDist >= 6) {
-            const chScreen = worldToScreen(crosshair.x, crosshair.y);
-            const startDist = pointerDownPos
-              ? Math.hypot(pointerDownPos.x - chScreen.x, pointerDownPos.y - chScreen.y)
-              : 999;
-            if (startDist <= CROSSHAIR_GRAB_RADIUS) {
-              isDraggingCrosshair = true;
-            }
-          }"""
+      if (activePointers.size === 1 && !wasPinching) {
+        const moveDist = pointerDownPos ? Math.hypot(sx - pointerDownPos.x, sy - pointerDownPos.y) : 0;
 
-new_pointer_move_crosshair = """        if (crosshair.active) {
+        if (!crosshair.active && pendingSingleTouch && moveDist >= 6) {
+          // 1本指でスライド開始したら即座に十字線を出して追従（指の少し上に表示）
+          clearPendingSingleTouch();
+          const wPos = screenToWorld(sx, sy - FINGER_LIFT_OFFSET_Y);
+          wPos.y = Math.max(MAKU_Y - 1.2, Math.min(YAMICHI_Y + 1.2, wPos.y));
+          crosshair.active = true;
+          crosshair.x = wPos.x;
+          crosshair.y = wPos.y;
+          dragOffsetScreen = { x: 0, y: -FINGER_LIFT_OFFSET_Y };
+          isDraggingCrosshair = true;
+          renderCanvas();
+          return;
+        }
+
+        if (crosshair.active) {
           if (!isDraggingCrosshair && moveDist >= 5) {
             if (pointerDownPos && isNearCrosshair(pointerDownPos.x, pointerDownPos.y)) {
               isDraggingCrosshair = true;
             }
-          }"""
+          }
 
-assert old_pointer_move_crosshair in html, "old_pointer_move_crosshair not found"
-html = html.replace(old_pointer_move_crosshair, new_pointer_move_crosshair)
+          if (isDraggingCrosshair) {
+            const targetScreenX = sx + dragOffsetScreen.x;
+            const targetScreenY = sy + dragOffsetScreen.y;
+            const wPos = screenToWorld(targetScreenX, targetScreenY);
+            wPos.y = Math.max(MAKU_Y - 1.2, Math.min(YAMICHI_Y + 1.2, wPos.y));
+            crosshair.x = wPos.x;
+            crosshair.y = wPos.y;
+            renderCanvas();
+          }
+        }
+      } else if (activePointers.size >= 2) {
+        const dist = getPinchDistance();
+        const center = getPinchCenter();
+        if (initialPinchDist > 0) {
+          const nextScale = Math.max(0.55, Math.min(4.5, initialScale * (dist / initialPinchDist)));
+          viewTransform.scale = nextScale;
+        }
+        if (lastPanCenter) {
+          viewTransform.offsetX += center.x - lastPanCenter.x;
+          viewTransform.offsetY += center.y - lastPanCenter.y;
+        }
+        lastPanCenter = center;
+        renderCanvas();
+      }
+    });
 
-# 6. Add slider initialization & event listener in renderAnalyticsView / init
-old_analytics_end = """      document.getElementById('totalStoredCountLabel').textContent = `全${allShots.length}射保存中`;"""
+    canvas.addEventListener('pointerup', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
 
-new_analytics_end = """      document.getElementById('totalStoredCountLabel').textContent = `全${allShots.length}射保存中`;
-      syncMarkerSizeUI();"""
+      if (activePointers.size === 1 && !wasPinching && pointerDownPos) {
+        const moved = Math.hypot(sx - pointerDownPos.x, sy - pointerDownPos.y);
 
-assert old_analytics_end in html, "old_analytics_end not found"
-html = html.replace(old_analytics_end, new_analytics_end)
+        if (moved < 8) {
+          if (crosshairWasActiveOnDown && crosshair.active && !isDraggingCrosshair) {
+            // すでに十字線が出ている状態でタップされたら即記録確定
+            commitCrosshairShot();
+          } else if (!crosshairWasActiveOnDown) {
+            const tappedIdx = findTappedShotIndex(sx, sy);
+            if (tappedIdx !== -1) {
+              clearPendingSingleTouch();
+              openEditShotModal(tappedIdx);
+            } else if (pendingSingleTouch) {
+              // 短いタップで十字線を表示（指の位置より少し上に表示して見やすく）
+              clearPendingSingleTouch();
+              const wPos = screenToWorld(sx, sy - FINGER_LIFT_OFFSET_Y);
+              wPos.y = Math.max(MAKU_Y - 1.2, Math.min(YAMICHI_Y + 1.2, wPos.y));
+              crosshair.active = true;
+              crosshair.x = wPos.x;
+              crosshair.y = wPos.y;
+              renderCanvas();
+            }
+          }
+        }
+      }
 
-old_init_end = """    // 初期化
-    loadState();
-    renderMonthlyCalendar();
-    requestAnimationFrame(() => {
-      scrollToMonth(TODAY_KEY, false);
-    });"""
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) {
+        clearPendingSingleTouch();
+        isDraggingCrosshair = false;
+        wasPinching = false;
+        crosshairWasActiveOnDown = false;
+        pointerDownPos = null;
+        lastPanCenter = null;
+      }
+    });
 
-new_init_end = """    function syncMarkerSizeUI() {
+    canvas.addEventListener('pointercancel', (e) => {
+      activePointers.delete(e.pointerId);
+      clearPendingSingleTouch();
+      isDraggingCrosshair = false;
+      if (activePointers.size === 0) {
+        wasPinching = false;
+        crosshairWasActiveOnDown = false;
+      }
+    });
+
+    document.getElementById('confirmShotBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      commitCrosshairShot();
+    });
+
+    document.getElementById('cancelCrosshairBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      crosshair.active = false;
+      crosshair.editingShotIndex = null;
+      renderCanvas();
+    });
+
+    // ==================== 既存矢の編集・削除モーダル ====================
+    let selectedEditIndex = null;
+
+    function openEditShotModal(index) {
+      selectedEditIndex = index;
+      const rec = getDayRecord(appState.selectedDate);
+      const shot = rec.shots[index];
+      if (!shot) return;
+
+      document.getElementById('editShotTitle').textContent =
+        `${index + 1}本目の記録 (${shot.type === 'shitsu' ? shot.reason : (shot.hit ? '中り' : '外れ')})`;
+
+      document.getElementById('moveShotBtn').style.display =
+        shot.type === 'target' ? 'block' : 'none';
+
+      document.getElementById('editShotModal').classList.add('open');
+    }
+
+    document.getElementById('moveShotBtn').addEventListener('click', () => {
+      const rec = getDayRecord(appState.selectedDate);
+      const shot = rec.shots[selectedEditIndex];
+      if (shot && shot.type === 'target') {
+        crosshair.active = true;
+        crosshair.x = shot.x;
+        crosshair.y = shot.y;
+        crosshair.editingShotIndex = selectedEditIndex;
+        renderCanvas();
+      }
+      document.getElementById('editShotModal').classList.remove('open');
+    });
+
+    document.getElementById('deleteShotBtn').addEventListener('click', () => {
+      const rec = getDayRecord(appState.selectedDate);
+      if (selectedEditIndex !== null) {
+        rec.shots.splice(selectedEditIndex, 1);
+        saveState();
+        refreshAllViews();
+      }
+      document.getElementById('editShotModal').classList.remove('open');
+    });
+
+    document.getElementById('closeEditShotBtn').addEventListener('click', () => {
+      document.getElementById('editShotModal').classList.remove('open');
+    });
+
+    // ==================== 「失」の記録（縦並び） ====================
+    function renderShitsuBox() {
+      const listEl = document.getElementById('shitsuList');
+      const rec = getDayRecord(appState.selectedDate);
+      listEl.innerHTML = '';
+
+      let hasShitsu = false;
+      rec.shots.forEach((shot, idx) => {
+        if (shot.type !== 'shitsu') return;
+        hasShitsu = true;
+
+        const item = document.createElement('div');
+        item.className = 'shitsu-item';
+        item.innerHTML = `
+          <div class="shitsu-circle">${idx + 1}</div>
+          <div class="shitsu-reason">${escapeHtml(shot.reason)}</div>
+        `;
+        item.addEventListener('click', () => openEditShotModal(idx));
+        listEl.appendChild(item);
+      });
+
+      if (!hasShitsu) {
+        listEl.innerHTML = '<div class="shitsu-empty">なし</div>';
+      } else {
+        requestAnimationFrame(() => {
+          listEl.scrollTop = listEl.scrollHeight;
+        });
+      }
+    }
+
+    function addShitsuRecord(reason) {
+      const clean = reason.trim();
+      if (!clean) return;
+      const rec = getDayRecord(appState.selectedDate);
+      rec.shots.push({
+        id: Date.now(),
+        type: 'shitsu',
+        hit: false,
+        reason: clean
+      });
+      saveState();
+      refreshAllViews();
+      closeShitsuModal();
+    }
+
+    function closeShitsuModal() {
+      document.getElementById('shitsuModal').classList.remove('open');
+      document.getElementById('customShitsuArea').classList.remove('open');
+      document.getElementById('customShitsuInput').value = '';
+    }
+
+    document.getElementById('openShitsuModalBtn').addEventListener('click', () => {
+      document.getElementById('shitsuModal').classList.add('open');
+    });
+
+    document.querySelectorAll('.shitsu-opt-btn[data-reason]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        addShitsuRecord(btn.dataset.reason);
+      });
+    });
+
+    document.getElementById('shitsuOtherBtn').addEventListener('click', () => {
+      const area = document.getElementById('customShitsuArea');
+      area.classList.add('open');
+      document.getElementById('customShitsuInput').focus();
+    });
+
+    document.getElementById('customShitsuSaveBtn').addEventListener('click', () => {
+      addShitsuRecord(document.getElementById('customShitsuInput').value);
+    });
+
+    document.getElementById('closeShitsuModalBtn').addEventListener('click', closeShitsuModal);
+
+    // ==================== 連続スクロール月間カレンダー ====================
+    const CAL_START_YEAR = TODAY.getFullYear() - 1;
+    const CAL_START_MONTH = 9; // 10月
+    const CAL_TOTAL_MONTHS = 18;
+
+    function getAvailableMonthKeys() {
+      const list = [];
+      for (let m = 0; m < CAL_TOTAL_MONTHS; m++) {
+        const d = new Date(CAL_START_YEAR, CAL_START_MONTH + m, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        list.push({
+          key,
+          label: `${d.getFullYear()}年${d.getMonth() + 1}月`
+        });
+      }
+      return list;
+    }
+
+    function openGoalModal(targetMonthKey) {
+      const select = document.getElementById('goalMonthSelect');
+      select.innerHTML = '';
+      const months = getAvailableMonthKeys();
+      months.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.key;
+        opt.textContent = item.label;
+        select.appendChild(opt);
+      });
+
+      const initialKey = targetMonthKey || TODAY_KEY.slice(0, 7);
+      select.value = months.some(m => m.key === initialKey) ? initialKey : months[0].key;
+      document.getElementById('goalRateInput').value = getGoalForMonth(select.value);
+      document.getElementById('goalModal').classList.add('open');
+    }
+
+    document.getElementById('goalMonthSelect').addEventListener('change', (e) => {
+      document.getElementById('goalRateInput').value = getGoalForMonth(e.target.value);
+    });
+
+    function updateCalendarSelectionVisual() {
+      document.querySelectorAll('.cal-day-cell').forEach(cell => {
+        if (cell.dataset.dateKey === appState.selectedDate) {
+          cell.classList.add('selected-cal-day');
+        } else {
+          cell.classList.remove('selected-cal-day');
+        }
+      });
+    }
+
+    function renderMonthlyCalendar() {
+      const container = document.getElementById('calScrollArea');
+      container.innerHTML = '';
+
+      for (let m = 0; m < CAL_TOTAL_MONTHS; m++) {
+        const firstDay = new Date(CAL_START_YEAR, CAL_START_MONTH + m, 1);
+        const year = firstDay.getFullYear();
+        const month = firstDay.getMonth();
+        const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+        const monthGoal = getGoalForMonth(monthKey);
+
+        const block = document.createElement('div');
+        block.className = 'month-block';
+        block.dataset.monthKey = monthKey;
+
+        const headerRow = document.createElement('div');
+        headerRow.className = 'month-header-row';
+
+        const title = document.createElement('div');
+        title.className = 'month-title';
+        title.textContent = `${month + 1}月`;
+
+        const goalChip = document.createElement('button');
+        goalChip.className = 'month-goal-chip';
+        goalChip.textContent = `目標 ${monthGoal}%`;
+        goalChip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openGoalModal(monthKey);
+        });
+
+        headerRow.appendChild(title);
+        headerRow.appendChild(goalChip);
+        block.appendChild(headerRow);
+
+        const dowRow = document.createElement('div');
+        dowRow.className = 'dow-header-row';
+        DOW_NAMES.forEach(d => {
+          const el = document.createElement('div');
+          el.textContent = d;
+          dowRow.appendChild(el);
+        });
+        block.appendChild(dowRow);
+
+        const grid = document.createElement('div');
+        grid.className = 'month-grid';
+
+        const startDow = firstDay.getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const totalCells = Math.ceil((startDow + daysInMonth) / 7) * 7;
+
+        for (let c = 0; c < totalCells; c++) {
+          const cellDate = new Date(year, month, 1 - startDow + c);
+          const key = formatDateKey(cellDate);
+          const cellMonthKey = key.slice(0, 7);
+          const isCurrentMonth = cellDate.getMonth() === month;
+          const stats = calcDayStats(key);
+          const rec = appState.records[key];
+          const memoText = rec?.memo || '';
+
+          const cell = document.createElement('div');
+          cell.className = 'cal-day-cell';
+          cell.dataset.dateKey = key;
+          if (!isCurrentMonth) cell.classList.add('other-month');
+          if (key === appState.selectedDate) cell.classList.add('selected-cal-day');
+
+          const targetGoal = getGoalForMonth(cellMonthKey);
+          if (stats.total > 0) {
+            if (stats.rate >= targetGoal) {
+              cell.classList.add('dark-pink');
+            } else {
+              cell.classList.add('light-pink');
+            }
+          }
+
+          cell.innerHTML = `
+            <div class="cal-day-tile">
+              <div class="cal-day-top-row">
+                <div class="cal-day-num">${cellDate.getDate()}</div>
+              </div>
+              ${stats.total > 0 ? `
+                <svg class="cal-mato-icon" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9.5" fill="none" stroke="#FFF" stroke-width="2"/>
+                  <circle cx="12" cy="12" r="5.6" fill="none" stroke="#FFF" stroke-width="1.8"/>
+                  <circle cx="12" cy="12" r="2.1" fill="#FFF"/>
+                </svg>
+                <div class="cal-rate-badge">${stats.rate}%</div>
+                <div class="cal-shots-sub">${stats.hits}/${stats.total}</div>
+              ` : ''}
+              ${memoText ? `<div class="cal-memo-text">${escapeHtml(memoText)}</div>` : ''}
+            </div>
+          `;
+
+          cell.addEventListener('click', () => {
+            if (appState.selectedDate === key) {
+              selectDate(key, true);
+            } else {
+              appState.selectedDate = key;
+              appState.memoTargetDate = key;
+              updateCalendarSelectionVisual();
+              syncMemoPopoverValues();
+            }
+          });
+
+          grid.appendChild(cell);
+        }
+
+        block.appendChild(grid);
+        container.appendChild(block);
+      }
+
+      syncMemoPopoverValues();
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function scrollToMonth(dateKey, smooth = false) {
+      const monthKey = dateKey.slice(0, 7);
+      const container = document.getElementById('calScrollArea');
+      const target = container.querySelector(`.month-block[data-month-key="${monthKey}"]`);
+      if (target) {
+        const topPos = target.offsetTop - container.offsetTop;
+        container.scrollTo({
+          top: Math.max(0, topPos),
+          behavior: smooth ? 'smooth' : 'auto'
+        });
+      }
+    }
+
+    // ==================== 分析ビュー（直近100射・月別的中率・矢どころ傾向） ====================
+    function getAllShotsChronological() {
+      const sortedDates = Object.keys(appState.records).sort();
+      const allShots = [];
+      sortedDates.forEach(dateKey => {
+        const rec = appState.records[dateKey];
+        if (!rec || !Array.isArray(rec.shots)) return;
+        rec.shots.forEach((shot, idx) => {
+          allShots.push({
+            ...shot,
+            dateKey,
+            monthKey: dateKey.slice(0, 7),
+            shotIndexInDay: idx + 1
+          });
+        });
+      });
+      return allShots;
+    }
+
+    function renderAnalyticsView() {
+      const allShots = getAllShotsChronological();
+      const currentMonthKey = TODAY_KEY.slice(0, 7);
+
+      document.getElementById('totalStoredCountLabel').textContent = `全${allShots.length}射保存中`;
+      syncMarkerSizeUI();
+
+      // 旧データの検出状況表示
+      const legacyScan = scanLegacyLocalStorage();
+      const legacyStatusEl = document.getElementById('legacyStatusBox');
+      if (legacyScan.shotCount > 0) {
+        legacyStatusEl.textContent = `旧アプリ元データ保持中：${legacyScan.dayCount}日分・合計${legacyScan.shotCount}射（削除されず安全に保存されています）`;
+      } else {
+        legacyStatusEl.textContent = `旧アプリ元データ：この端末では0件検出（PC等で開いている場合や新規端末の場合はバックアップから復元できます）`;
+      }
+
+      // 1. 直近100射の的中率
+      const recent100 = allShots.slice(-100);
+      const r100Total = recent100.length;
+      const r100Hits = recent100.filter(s => s.hit).length;
+      const r100Rate = r100Total > 0 ? Math.round((r100Hits / r100Total) * 100) : 0;
+
+      document.getElementById('recent100RateValue').textContent = `${r100Rate}%`;
+      document.getElementById('recent100Detail').textContent = `${r100Hits}中 / ${r100Total}射`;
+      document.getElementById('recent100Progress').style.width = `${r100Rate}%`;
+
+      // 2. 今月の的中率
+      const thisMonthShots = allShots.filter(s => s.monthKey === currentMonthKey);
+      const tmTotal = thisMonthShots.length;
+      const tmHits = thisMonthShots.filter(s => s.hit).length;
+      const tmRate = tmTotal > 0 ? Math.round((tmHits / tmTotal) * 100) : 0;
+
+      document.getElementById('thisMonthLabel').textContent = `今月（${TODAY.getMonth() + 1}月）の的中率`;
+      document.getElementById('thisMonthRateValue').textContent = `${tmRate}%`;
+      document.getElementById('thisMonthDetail').textContent = `${tmHits}中 / ${tmTotal}射`;
+      document.getElementById('thisMonthProgress').style.width = `${tmRate}%`;
+
+      // 3. 矢どころ分布・重心・方向分析
+      let scopedShots = recent100;
+      if (appState.analysisScope === 'month') {
+        scopedShots = thisMonthShots;
+      } else if (appState.analysisScope === 'all') {
+        scopedShots = allShots;
+      }
+      renderYadoAnalysisCard(scopedShots);
+
+      // 4. 月ごとの的中率一覧
+      const monthMap = new Map();
+      for (let i = 0; i < 6; i++) {
+        const d = new Date(TODAY.getFullYear(), TODAY.getMonth() - i, 1);
+        const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        monthMap.set(mk, { monthKey: mk, year: d.getFullYear(), month: d.getMonth() + 1, total: 0, hits: 0 });
+      }
+      allShots.forEach(s => {
+        if (!monthMap.has(s.monthKey)) {
+          const [y, m] = s.monthKey.split('-').map(Number);
+          monthMap.set(s.monthKey, { monthKey: s.monthKey, year: y, month: m, total: 0, hits: 0 });
+        }
+        const entry = monthMap.get(s.monthKey);
+        entry.total += 1;
+        if (s.hit) entry.hits += 1;
+      });
+
+      const monthlyListEl = document.getElementById('monthlyRateList');
+      monthlyListEl.innerHTML = '';
+
+      const sortedMonths = Array.from(monthMap.values()).sort((a, b) =>
+        b.monthKey.localeCompare(a.monthKey)
+      );
+
+      sortedMonths.forEach(item => {
+        const rate = item.total > 0 ? Math.round((item.hits / item.total) * 100) : 0;
+        const goal = getGoalForMonth(item.monthKey);
+        const isBelow = item.total > 0 && rate < goal;
+
+        const row = document.createElement('div');
+        row.className = 'monthly-rate-item';
+        row.innerHTML = `
+          <div class="monthly-rate-top">
+            <span class="monthly-rate-month">${item.year}年${item.month}月</span>
+            <span class="monthly-rate-numbers">
+              ${item.total > 0 ? `${item.hits}中 / ${item.total}射` : '記録なし'}
+              <strong class="${isBelow ? 'below-goal' : ''}">${item.total > 0 ? `${rate}%` : '-'}</strong>
+            </span>
+          </div>
+          <div class="monthly-bar-bg">
+            <div class="monthly-bar-fill ${isBelow ? 'below-goal' : ''}" style="width: ${item.total > 0 ? rate : 0}%"></div>
+            <div class="monthly-goal-marker" style="left: ${goal}%" title="目標 ${goal}%"></div>
+          </div>
+        `;
+        monthlyListEl.appendChild(row);
+      });
+    }
+
+    function renderYadoAnalysisCard(shots) {
+      const targetShots = shots.filter(s => s.type === 'target');
+      const miniCanvas = document.getElementById('analysisYadoCanvas');
+      const mCtx = miniCanvas.getContext('2d');
+      const size = 156;
+      const dpr = window.devicePixelRatio || 1;
+      miniCanvas.width = size * dpr;
+      miniCanvas.height = size * dpr;
+      mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mCtx.clearRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const r = 44;
+
+      // 十字基準線
+      mCtx.strokeStyle = 'rgba(124, 90, 67, 0.16)';
+      mCtx.lineWidth = 1;
+      mCtx.beginPath();
+      mCtx.moveTo(cx, 8);
+      mCtx.lineTo(cx, size - 8);
+      mCtx.moveTo(8, cy);
+      mCtx.lineTo(size - 8, cy);
+      mCtx.stroke();
+
+      // 霞的描画
+      drawKasumiMato(mCtx, cx, cy, r, false);
+
+      // 各矢の着弾点をプロット
+      let sumX = 0;
+      let sumY = 0;
+      targetShots.forEach(s => {
+        sumX += s.x;
+        sumY += s.y;
+        const px = cx + s.x * r;
+        const py = cy + s.y * r;
+        mCtx.beginPath();
+        mCtx.arc(px, py, 3.3, 0, Math.PI * 2);
+        mCtx.fillStyle = s.hit ? 'rgba(200, 75, 75, 0.72)' : 'rgba(107, 114, 128, 0.72)';
+        mCtx.fill();
+      });
+
+      // 重心（平均着弾点）マーク
+      if (targetShots.length > 0) {
+        const avgX = sumX / targetShots.length;
+        const avgY = sumY / targetShots.length;
+        const gx = cx + avgX * r;
+        const gy = cy + avgY * r;
+
+        mCtx.save();
+        mCtx.beginPath();
+        mCtx.arc(gx, gy, 6.5, 0, Math.PI * 2);
+        mCtx.fillStyle = '#F59E0B';
+        mCtx.fill();
+        mCtx.lineWidth = 2;
+        mCtx.strokeStyle = '#FFFFFF';
+        mCtx.stroke();
+        mCtx.restore();
+      }
+
+      // 外れ方向（右が前・左が後ろ・上・下）の割合計算
+      const misses = targetShots.filter(s => !s.hit);
+      const missCount = misses.length;
+      let upCount = 0, downCount = 0, frontCount = 0, backCount = 0;
+
+      misses.forEach(s => {
+        if (Math.abs(s.x) >= Math.abs(s.y)) {
+          if (s.x > 0) frontCount++;
+          else backCount++;
+        } else {
+          if (s.y < 0) upCount++;
+          else downCount++;
+        }
+      });
+
+      const dirs = [
+        { label: '前（右）', count: frontCount },
+        { label: '後ろ（左）', count: backCount },
+        { label: '上（高）', count: upCount },
+        { label: '下（低）', count: downCount }
+      ];
+
+      const breakdownEl = document.getElementById('directionBreakdown');
+      breakdownEl.innerHTML = dirs.map(d => {
+        const pct = missCount > 0 ? Math.round((d.count / missCount) * 100) : 0;
+        return `
+          <div class="dir-row">
+            <div class="dir-row-top">
+              <span>${d.label}</span>
+              <span>${pct}% (${d.count})</span>
+            </div>
+            <div class="dir-bar-track">
+              <div class="dir-bar-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const summaryEl = document.getElementById('tendencySummaryText');
+      if (targetShots.length === 0) {
+        summaryEl.textContent = 'この期間の矢どころ記録はまだありません。';
+      } else if (missCount === 0) {
+        summaryEl.textContent = `対象${targetShots.length}射すべて的中です。黄色い丸が平均集弾位置（重心）を示します。`;
+      } else {
+        const topDir = [...dirs].sort((a, b) => b.count - a.count)[0];
+        summaryEl.textContent =
+          `黄色い丸が平均集弾位置です。外れ矢（${missCount}本）は「${topDir.label}」方向が最も多く（${Math.round((topDir.count / missCount) * 100)}%）なっています。`;
+      }
+    }
+
+    document.querySelectorAll('#yadoScopePills .filter-pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#yadoScopePills .filter-pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        appState.analysisScope = btn.dataset.scope;
+        renderAnalyticsView();
+      });
+    });
+
+    // ==================== データ引継ぎ・バックアップ（書き出し＆読み込み） ====================
+    function showBackupStatus(msg) {
+      const el = document.getElementById('backupStatusMsg');
+      if (el) el.textContent = msg;
+    }
+
+    function downloadJsonFile(obj, filename) {
+      const jsonStr = JSON.stringify(obj, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function applyImportedPayload(rawText, mode = 'merge') {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('不正なデータ形式');
+        }
+
+        // 旧localStorageまるごとJSON（{"kyudo_2026-05-01":[...]}形式）にも対応
+        if (!parsed.records) {
+          const legacyKeys = Object.keys(parsed).filter(k => /^kyudo_\d{4}-\d{2}-\d{2}$/.test(k));
+          if (legacyKeys.length === 0) {
+            throw new Error('有効な記録が見つかりません');
+          }
+          if (mode === 'overwrite') {
+            appState.records = {};
+          }
+          let count = 0;
+          legacyKeys.forEach(k => {
+            const dateKey = k.replace('kyudo_', '');
+            const arr = typeof parsed[k] === 'string' ? JSON.parse(parsed[k]) : parsed[k];
+            if (!Array.isArray(arr)) return;
+            const current = getDayRecord(dateKey);
+            const existingIds = new Set(current.shots.map(s => s.id));
+            arr.forEach((item, idx) => {
+              const converted = convertLegacyShot(item, dateKey, idx);
+              if (!existingIds.has(converted.id)) {
+                current.shots.push(converted);
+                count++;
+              }
+            });
+          });
+          saveState();
+          renderAnalyticsView();
+          showBackupStatus(`旧形式データから${count}射を取り込みました。`);
+          return true;
+        }
+
+        if (mode === 'overwrite') {
+          appState.defaultGoalRate = parsed.defaultGoalRate ?? 50;
+          appState.monthlyGoals = parsed.monthlyGoals ?? {};
+          appState.records = parsed.records ?? {};
+        } else {
+          if (parsed.monthlyGoals) {
+            appState.monthlyGoals = { ...parsed.monthlyGoals, ...appState.monthlyGoals };
+          }
+          Object.keys(parsed.records).forEach(dateKey => {
+            const incoming = parsed.records[dateKey];
+            if (!incoming) return;
+            const current = getDayRecord(dateKey);
+            const existingIds = new Set(current.shots.map(s => s.id));
+            (incoming.shots || []).forEach(shot => {
+              if (!existingIds.has(shot.id)) {
+                current.shots.push(shot);
+              }
+            });
+            if (!current.memo && incoming.memo) {
+              current.memo = incoming.memo;
+            }
+          });
+        }
+
+        saveState();
+        renderAnalyticsView();
+        showBackupStatus(mode === 'overwrite'
+          ? '上書き復元が完了しました。'
+          : 'データを合体して読み込みました。');
+        return true;
+      } catch (err) {
+        showBackupStatus('データの読み込みに失敗しました。形式を確認してください。');
+        return false;
+      }
+    }
+
+    document.getElementById('exportJsonFileBtn').addEventListener('click', () => {
+      const filename = `kyudo_yado_new_${TODAY_KEY}.json`;
+      downloadJsonFile(buildExportPayload(), filename);
+      showBackupStatus(`新形式データ（${filename}）を保存しました。`);
+    });
+
+    document.getElementById('exportLegacyRawBtn').addEventListener('click', () => {
+      const { rawMap, shotCount } = scanLegacyLocalStorage();
+      if (shotCount === 0) {
+        showBackupStatus('この端末内に旧アプリのデータが見つかりませんでした。');
+        return;
+      }
+      const filename = `kyudo_old_raw_backup_${TODAY_KEY}.json`;
+      downloadJsonFile(rawMap, filename);
+      showBackupStatus(`旧アプリの元データ（${shotCount}射・${filename}）をそのまま保存しました。`);
+    });
+
+    document.getElementById('reMigrateLegacyBtn').addEventListener('click', () => {
+      const ok = confirm('新アプリ側のデータを一度クリアし、スマホに残っている旧アプリのデータから最初から引継ぎをやり直しますか？（旧アプリの元データは消えません）');
+      if (!ok) return;
+      appState.records = {};
+      localStorage.removeItem(LEGACY_MIGRATED_FLAG);
+      const count = migrateLegacyLocalStorage(true);
+      renderAnalyticsView();
+      showBackupStatus(`旧アプリから${count}射を再取得してリセット完了しました。`);
+    });
+
+    document.getElementById('importJsonFileBtn').addEventListener('click', () => {
+      document.getElementById('importFileInput').click();
+    });
+
+    document.getElementById('importFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        applyImportedPayload(ev.target.result, 'merge');
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('copyBackupTextBtn').addEventListener('click', async () => {
+      const compactJson = JSON.stringify(buildExportPayload());
+      try {
+        await navigator.clipboard.writeText(compactJson);
+        showBackupStatus('全記録の引継ぎコードをクリップボードにコピーしました。');
+      } catch (err) {
+        showBackupStatus('コピーに失敗しました。ファイル保存をご利用ください。');
+      }
+    });
+
+    document.getElementById('openPasteModalBtn').addEventListener('click', () => {
+      document.getElementById('pasteImportTextarea').value = '';
+      document.getElementById('pasteImportModal').classList.add('open');
+    });
+
+    document.getElementById('mergeImportBtn').addEventListener('click', () => {
+      const text = document.getElementById('pasteImportTextarea').value.trim();
+      if (applyImportedPayload(text, 'merge')) {
+        document.getElementById('pasteImportModal').classList.remove('open');
+      }
+    });
+
+    document.getElementById('overwriteImportBtn').addEventListener('click', () => {
+      const text = document.getElementById('pasteImportTextarea').value.trim();
+      if (applyImportedPayload(text, 'overwrite')) {
+        document.getElementById('pasteImportModal').classList.remove('open');
+      }
+    });
+
+    document.getElementById('closePasteModalBtn').addEventListener('click', () => {
+      document.getElementById('pasteImportModal').classList.remove('open');
+    });
+
+    // ==================== 右下メモアイコン＆入力ポップオーバー ====================
+    function syncMemoPopoverValues() {
+      const picker = document.getElementById('memoDatePicker');
+      picker.value = appState.memoTargetDate;
+      const rec = getDayRecord(appState.memoTargetDate);
+      document.getElementById('memoTextInput').value = rec.memo || '';
+    }
+
+    function openMemoPopover() {
+      syncMemoPopoverValues();
+      document.getElementById('memoPopover').classList.add('open');
+      document.getElementById('memoFabBtn').classList.remove('visible');
+      document.getElementById('memoTextInput').focus();
+    }
+
+    function closeMemoPopover() {
+      document.getElementById('memoPopover').classList.remove('open');
+      if (document.getElementById('view-calendar').classList.contains('active')) {
+        document.getElementById('memoFabBtn').classList.add('visible');
+      }
+    }
+
+    document.getElementById('memoFabBtn').addEventListener('click', openMemoPopover);
+    document.getElementById('memoCloseBtn').addEventListener('click', closeMemoPopover);
+
+    document.getElementById('memoDatePicker').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      appState.memoTargetDate = e.target.value;
+      const rec = getDayRecord(appState.memoTargetDate);
+      document.getElementById('memoTextInput').value = rec.memo || '';
+    });
+
+    document.getElementById('memoSaveBtn').addEventListener('click', () => {
+      const targetDate = document.getElementById('memoDatePicker').value || appState.memoTargetDate;
+      appState.memoTargetDate = targetDate;
+      appState.selectedDate = targetDate;
+      const rec = getDayRecord(targetDate);
+      rec.memo = document.getElementById('memoTextInput').value.trim();
+      saveState();
+      renderMonthlyCalendar();
+      scrollToMonth(targetDate, false);
+      closeMemoPopover();
+    });
+
+    // 目標的中率モーダル保存・閉じる
+    document.getElementById('saveGoalBtn').addEventListener('click', () => {
+      const monthKey = document.getElementById('goalMonthSelect').value;
+      const val = parseInt(document.getElementById('goalRateInput').value, 10);
+      if (monthKey && !isNaN(val) && val >= 0 && val <= 100) {
+        appState.monthlyGoals[monthKey] = val;
+        saveState();
+        renderMonthlyCalendar();
+        scrollToMonth(`${monthKey}-01`, false);
+      }
+      document.getElementById('goalModal').classList.remove('open');
+    });
+
+    document.getElementById('closeGoalBtn').addEventListener('click', () => {
+      document.getElementById('goalModal').classList.remove('open');
+    });
+
+    // ==================== タブ切り替え＆日付選択連動 ====================
+    let isCanvasInitialized = false;
+
+    function switchTab(tabName) {
+      const yadoView = document.getElementById('view-yado');
+      const calView = document.getElementById('view-calendar');
+      const analyticsView = document.getElementById('view-analytics');
+      const tabYado = document.getElementById('tabYado');
+      const tabCal = document.getElementById('tabCal');
+      const tabAnalytics = document.getElementById('tabAnalytics');
+      const memoFab = document.getElementById('memoFabBtn');
+      const memoPopover = document.getElementById('memoPopover');
+
+      yadoView.classList.remove('active');
+      calView.classList.remove('active');
+      analyticsView.classList.remove('active');
+      tabYado.classList.remove('active');
+      tabCal.classList.remove('active');
+      tabAnalytics.classList.remove('active');
+      memoFab.classList.remove('visible');
+      memoPopover.classList.remove('open');
+
+      if (tabName === 'yado') {
+        yadoView.classList.add('active');
+        tabYado.classList.add('active');
+
+        if (!isCanvasInitialized) {
+          isCanvasInitialized = true;
+          requestAnimationFrame(() => {
+            resetViewTransform();
+            refreshAllViews();
+          });
+        } else {
+          refreshAllViews();
+        }
+      } else if (tabName === 'analytics') {
+        analyticsView.classList.add('active');
+        tabAnalytics.classList.add('active');
+        renderAnalyticsView();
+      } else {
+        calView.classList.add('active');
+        tabCal.classList.add('active');
+        memoFab.classList.add('visible');
+        appState.memoTargetDate = appState.selectedDate;
+        renderMonthlyCalendar();
+        requestAnimationFrame(() => scrollToMonth(appState.selectedDate, false));
+      }
+    }
+
+    function selectDate(dateKey, moveToYado) {
+      appState.selectedDate = dateKey;
+      appState.memoTargetDate = dateKey;
+      crosshair.active = false;
+      crosshair.editingShotIndex = null;
+      if (moveToYado) {
+        switchTab('yado');
+      } else {
+        refreshAllViews();
+      }
+    }
+
+    function refreshAllViews() {
+      updateHeaderSummary();
+      renderWeekStrip();
+      renderShitsuBox();
+      renderCanvas();
+    }
+
+    document.getElementById('tabYado').addEventListener('click', () => switchTab('yado'));
+    document.getElementById('tabCal').addEventListener('click', () => switchTab('calendar'));
+    document.getElementById('tabAnalytics').addEventListener('click', () => switchTab('analytics'));
+
+    window.addEventListener('resize', () => {
+      if (document.getElementById('view-yado').classList.contains('active')) {
+        renderCanvas();
+      } else if (document.getElementById('view-analytics').classList.contains('active')) {
+        renderAnalyticsView();
+      }
+    });
+
+    function syncMarkerSizeUI() {
       const r = appState.markerRadius || 7.2;
       const slider = document.getElementById('markerSizeSlider');
       const label = document.getElementById('markerSizeValueLabel');
@@ -293,12 +3131,7 @@ new_init_end = """    function syncMarkerSizeUI() {
     renderMonthlyCalendar();
     requestAnimationFrame(() => {
       scrollToMonth(TODAY_KEY, false);
-    });"""
-
-assert old_init_end in html, "old_init_end not found"
-html = html.replace(old_init_end, new_init_end)
-
-with open("index1129_v3.html", "w", encoding="utf-8") as f:
-    f.write(html)
-
-print("Generated index1129_v3.html successfully, len:", len(html))
+    });
+  </script>
+</body>
+</html>
